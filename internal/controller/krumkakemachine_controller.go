@@ -245,7 +245,7 @@ func (r *KrumkakeMachineReconciler) reconcileNormalVultr(ctx context.MachineCont
 		Address: instance.Hostname,
 	})
 
-	ctx.KrumkakeMachine.Status.CPU = instance.VCPUCount
+	ctx.KrumkakeMachine.Status.CPU = int(instance.VCPUCount)
 	ctx.KrumkakeMachine.Status.RAM = instance.RAM
 	ctx.KrumkakeMachine.Status.Storage = instance.Disk
 
