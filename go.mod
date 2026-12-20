@@ -8,7 +8,7 @@ require (
 	github.com/cloudflare/cloudflare-go/v7 v7.16.0
 	github.com/go-logr/logr v1.4.4
 	github.com/onsi/ginkgo/v2 v2.39.0
-	github.com/onsi/gomega v1.45.0
+	github.com/onsi/gomega v1.47.1
 	github.com/projectcalico/api v0.0.0-20260303210141-543421943355
 	github.com/projectcalico/calico v0.0.0-20261001232133-fbaa37111163
 	github.com/vultr/govultr/v3 v3.35.1
