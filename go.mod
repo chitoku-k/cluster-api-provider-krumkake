@@ -1,6 +1,8 @@
 module github.com/chitoku-k/cluster-api-provider-krumkake
 
-go 1.27.1
+go 1.27.4
+
+toolchain go1.27.5
 
 replace k8s.io/kube-openapi => k8s.io/kube-openapi v0.0.0-20261124193638-7c5f465a2be7
 
@@ -8,7 +10,7 @@ require (
 	github.com/cloudflare/cloudflare-go/v7 v7.16.0
 	github.com/go-logr/logr v1.4.4
 	github.com/projectcalico/api v0.0.0-20260303210141-543421943355
-	github.com/projectcalico/calico v0.0.0-20261001232133-fbaa37111163
+	github.com/projectcalico/calico v0.0.0-20261113152704-d95e175f6be5
 	github.com/vultr/govultr/v3 v3.35.1
 	golang.org/x/oauth2 v0.38.0
 	k8s.io/api v0.38.0

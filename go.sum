@@ -100,8 +100,8 @@ github.com/json-iterator/go v1.1.12 h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnr
 github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHmT4TnhNGBo=
 github.com/kelseyhightower/envconfig v1.4.0 h1:Im6hONhd3pLkfDFsbRgu68RDNkGF1r3dvMUtDTo2cv8=
 github.com/kelseyhightower/envconfig v1.4.0/go.mod h1:cccZRl6mQpaq41TPp5QxidR+Sa3axMbJDNb//FQX6Gg=
-github.com/klauspost/compress v1.20.1 h1:T7kKElXUMXrUJ2E9QhQhxFtcK5rPyLdsGZvdbLMPdiQ=
-github.com/klauspost/compress v1.20.1/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
+github.com/klauspost/compress v1.20.2 h1:v5tiZvm1KGLyg5d5oXdXe3lsSPrbEUiKoXGia//I7Qo=
+github.com/klauspost/compress v1.20.2/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0SNc=
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
 github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE=
@@ -127,8 +127,8 @@ github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 h1:Jamvg5psRI
 github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/projectcalico/api v0.0.0-20260303210141-543421943355 h1:nz3rpu5iJMZyrtlJzGozf4/lKEl3MRH5LHvLcg6SgAg=
 github.com/projectcalico/api v0.0.0-20260303210141-543421943355/go.mod h1:SRPurzoi23s+lg9pp3Ox2xZsM7z+BAPDm/H3YOuHNWs=
-github.com/projectcalico/calico v0.0.0-20261001232133-fbaa37111163 h1:d04UUaKnhAmV4q9YS+mqomRPwjEwz/qg89VRkCfXJYg=
-github.com/projectcalico/calico v0.0.0-20261001232133-fbaa37111163/go.mod h1:2y5tCnMz5/G+b2rTVvN+R4o4gLOmOeHZ0Ea4KlE5GSc=
+github.com/projectcalico/calico v0.0.0-20261113152704-d95e175f6be5 h1:LDUmnICy3TTWPsAB+VegVyEprMp+6RcEw/4y7ygTj1E=
+github.com/projectcalico/calico v0.0.0-20261113152704-d95e175f6be5/go.mod h1:lrlrwlguXy/r5qokl2IqOtXSiXcFz5/xA87AHCD5/AA=
 github.com/projectcalico/calico/lib/logrusr v0.0.0-20261001232133-fbaa37111163 h1:pGdo/OPOCFqz62bfgUqPgNQVs+co2Syj0KsqXPV+bQU=
 github.com/projectcalico/calico/lib/logrusr v0.0.0-20261001232133-fbaa37111163/go.mod h1:g7CLYMwY5cdcSrG6d5Bg91pJkezmmgYxjVE4E0jgIKE=
 github.com/projectcalico/calico/lib/std v0.0.0-20260919155223-114019f5945d h1:AVcZV3I7clN2UB31Vwc3L9EJY7o4haPphyaNcamXRS8=
