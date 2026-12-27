@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"uuid"
 
 	infrastructurev1beta1 "github.com/chitoku-k/cluster-api-provider-krumkake/api/v1beta1"
 	"github.com/chitoku-k/cluster-api-provider-krumkake/context"
@@ -74,7 +73,7 @@ func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineCont
 		vm.NetworkingConfig.InterfacesConfig = interfacesConfig
 		vm.GuestConfig.CloudInitConfig = &hypervisorcfg.VirtualMachineCloudInit{
 			PoolConfig:     ctx.KrumkakeMachine.Spec.Talos.StoragePool,
-			MetaDataConfig: "local-hostname: " + ctx.KrumkakeMachine.Name + "\n" + "instance-id: " + uuid.New().String(),
+			MetaDataConfig: "local-hostname: " + ctx.KrumkakeMachine.Name + "\n" + "instance-id: " + vm.MetaName,
 			UserDataConfig: string(dataSecretValue),
 		}
 		vm.GuestConfig.AgentConfig = &hypervisorcfg.VirtualMachineAgent{
