@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	infrastructurev1beta1 "github.com/chitoku-k/cluster-api-provider-krumkake/api/v1beta1"
 	"github.com/chitoku-k/cluster-api-provider-krumkake/context"
@@ -89,7 +90,9 @@ func (r *KrumkakeImageReconciler) reconcileNormalTalos(ctx context.ImageContext)
 				return
 			}
 
-			ctx.KrumkakeImage.Status.Talos.SHA256 = res.Digests.GetSha256()
+			ctx.KrumkakeImage.Status.Talos.Library = r.TalosContentLibraryID
+			ctx.KrumkakeImage.Status.Talos.Name = res.Name
+			ctx.KrumkakeImage.Status.Talos.SHA256 = strings.TrimPrefix(res.Digests.GetSha256(), "sha256:")
 			ctx.KrumkakeImage.Status.Talos.ImageStatus = new(infrastructurev1beta1.ImageStatusComplete)
 		}()
 	}
