@@ -2,13 +2,10 @@ package controller
 
 import (
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"net"
-	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
@@ -20,9 +17,11 @@ import (
 	"github.com/cloudflare/cloudflare-go/v7"
 	cloudflareaccounts "github.com/cloudflare/cloudflare-go/v7/accounts"
 	cloudflareloadbalancers "github.com/cloudflare/cloudflare-go/v7/load_balancers"
+	"github.com/cosi-project/runtime/pkg/state"
 	projectcalicov3 "github.com/projectcalico/api/pkg/apis/projectcalico/v3"
 	clientsetprojectcalico "github.com/projectcalico/api/pkg/client/clientset_generated/clientset"
 	calicomodel "github.com/projectcalico/calico/libcalico-go/lib/backend/model"
+	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/vultr/govultr/v3"
 	certificatesv1 "k8s.io/api/certificates/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -53,7 +52,9 @@ import (
 type KrumkakeMachineReconciler struct {
 	client.Client
 	Scheme                        *runtime.Scheme
-	InstanceService               govultr.InstanceService
+	TalosState                    state.State
+	TalosMachineService           machineapi.MachineServiceClient
+	VultrInstanceService          govultr.InstanceService
 	FQDNTemplate                  *template.Template
 	CloudflareAccountID           string
 	CloudflarePoolID              string
@@ -143,149 +144,33 @@ func (r *KrumkakeMachineReconciler) reconcileNormal(ctx context.MachineContext) 
 		return ctrl.Result{}, nil
 	}
 
-	if ctx.KrumkakeMachine.Spec.Vultr.Region != "" {
-		return r.reconcileNormalVultr(ctx)
-	}
-
-	ctx.KrumkakeMachine.Status.Initialization.Provisioned = new(true)
-	return ctrl.Result{}, nil
-}
-
-func (r *KrumkakeMachineReconciler) reconcileNormalVultr(ctx context.MachineContext) (ctrl.Result, error) {
-	var instance *govultr.Instance
-	var res *http.Response
-	var err error
-	if ctx.KrumkakeMachine.Spec.ProviderID == "" {
-		dataSecretName := types.NamespacedName{Namespace: ctx.KrumkakeMachine.Namespace, Name: *ctx.Machine.Spec.Bootstrap.DataSecretName}
-		dataSecret := &corev1.Secret{}
-		if err := r.Get(ctx, dataSecretName, dataSecret); err != nil {
-			return ctrl.Result{}, err
-		}
-
-		dataSecretValue, ok := dataSecret.Data["value"]
-		if !ok {
-			return ctrl.Result{}, fmt.Errorf("no value found in the secret")
-		}
-
-		var krumkakeImage *infrastructurev1beta1.KrumkakeImage
-		krumkakeImage, err = r.getKrumkakeImage(ctx)
-		if err != nil {
-			return ctrl.Result{}, err
-		}
-		ctx.KrumkakeMachine.Spec.ImageName = krumkakeImage.Name
-
-		if ptr.Deref(krumkakeImage.Status.Vultr.SnapshotStatus, infrastructurev1beta1.SnapshotStatusNone) != infrastructurev1beta1.SnapshotStatusComplete {
-			return ctrl.Result{}, nil
-		}
-
-		var attachVPC []string
-		if vpcID := ctx.KrumkakeMachine.Spec.Vultr.VPCID; vpcID != "" {
-			attachVPC = append(attachVPC, vpcID)
-		}
-
-		instance, res, err = r.InstanceService.Create(ctx, &govultr.InstanceCreateReq{
-			Region: ctx.KrumkakeMachine.Spec.Vultr.Region,
-			Plan:   ctx.KrumkakeMachine.Spec.Vultr.PlanID,
-			Label:  ctx.KrumkakeMachine.Name,
-			Tags: []string{
-				fmt.Sprintf("clusterUID:%s", ctx.KrumkakeCluster.UID),
-				fmt.Sprintf("clusterName:%s", ctx.KrumkakeCluster.Name),
-				fmt.Sprintf("machineUID:%s", ctx.KrumkakeMachine.UID),
-				fmt.Sprintf("machineName:%s", ctx.KrumkakeMachine.Name),
-				fmt.Sprintf("namespace:%s", ctx.KrumkakeMachine.Namespace),
-			},
-			FirewallGroupID: ctx.KrumkakeMachine.Spec.Vultr.FirewallGroupID,
-			SnapshotID:      krumkakeImage.Status.Vultr.SnapshotID,
-			Hostname:        ctx.KrumkakeMachine.Name,
-			EnableIPv6:      new(true),
-			AttachVPC:       attachVPC,
-			VPCOnly:         &ctx.KrumkakeMachine.Spec.Vultr.VPCOnly,
-			SSHKeys:         ctx.KrumkakeMachine.Spec.Vultr.SSHKeys,
-			UserData:        base64.StdEncoding.EncodeToString(dataSecretValue),
-		})
-	} else if instanceID, ok := strings.CutPrefix(ctx.KrumkakeMachine.Spec.ProviderID, "vultr://"); ok {
-		instance, res, err = r.InstanceService.Get(ctx, instanceID)
-	} else {
+	dataSecretName := types.NamespacedName{Namespace: ctx.KrumkakeMachine.Namespace, Name: *ctx.Machine.Spec.Bootstrap.DataSecretName}
+	dataSecret := &corev1.Secret{}
+	if err := r.Get(ctx, dataSecretName, dataSecret); err != nil {
 		return ctrl.Result{}, err
 	}
 
+	dataSecretValue, ok := dataSecret.Data["value"]
+	if !ok {
+		return ctrl.Result{}, fmt.Errorf("no value found in the secret")
+	}
+
+	krumkakeImage, err := r.getKrumkakeImage(ctx)
 	if err != nil {
-		if res != nil && res.StatusCode == http.StatusNotFound {
-			ctx.KrumkakeMachine.Spec.ProviderID = ""
-			ctx.KrumkakeMachine.Status.Vultr = infrastructurev1beta1.KrumkakeMachineVultrStatus{}
-			return ctrl.Result{}, nil
-		}
-		ctx.KrumkakeMachine.Status.Vultr.ServerStatus = new(infrastructurev1beta1.ServerStatusError)
 		return ctrl.Result{}, err
 	}
+	ctx.KrumkakeMachine.Spec.ImageName = krumkakeImage.Name
 
-	ctx.KrumkakeMachine.Spec.ProviderID = fmt.Sprintf("vultr://%s", instance.ID)
+	switch {
+	case ctx.KrumkakeMachine.Spec.Talos != nil:
+		return r.reconcileNormalTalos(ctx, dataSecretValue, krumkakeImage)
 
-	ctx.KrumkakeMachine.Status.Addresses = make([]clusterv1beta2.MachineAddress, 0, 4)
-	if instance.MainIP != net.IPv4zero.String() {
-		ctx.KrumkakeMachine.Status.Addresses = append(ctx.KrumkakeMachine.Status.Addresses, clusterv1beta2.MachineAddress{
-			Type:    clusterv1beta2.MachineExternalIP,
-			Address: instance.MainIP,
-		})
+	case ctx.KrumkakeMachine.Spec.Vultr != nil:
+		return r.reconcileNormalVultr(ctx, dataSecretValue, krumkakeImage)
+
+	default:
+		return ctrl.Result{}, nil
 	}
-	if instance.V6Network != "" {
-		ctx.KrumkakeMachine.Status.Addresses = append(ctx.KrumkakeMachine.Status.Addresses, clusterv1beta2.MachineAddress{
-			Type:    clusterv1beta2.MachineExternalIP,
-			Address: instance.V6Network + "1",
-		})
-	}
-	if instance.InternalIP != "" {
-		ctx.KrumkakeMachine.Status.Addresses = append(ctx.KrumkakeMachine.Status.Addresses, clusterv1beta2.MachineAddress{
-			Type:    clusterv1beta2.MachineInternalIP,
-			Address: instance.InternalIP,
-		})
-	}
-	ctx.KrumkakeMachine.Status.Addresses = append(ctx.KrumkakeMachine.Status.Addresses, clusterv1beta2.MachineAddress{
-		Type:    clusterv1beta2.MachineHostName,
-		Address: instance.Hostname,
-	})
-
-	ctx.KrumkakeMachine.Status.CPU = int(instance.VCPUCount)
-	ctx.KrumkakeMachine.Status.RAM = instance.RAM
-	ctx.KrumkakeMachine.Status.Storage = instance.Disk
-
-	switch instance.Status {
-	case "active":
-		ctx.KrumkakeMachine.Status.Vultr.SubscriptionStatus = new(infrastructurev1beta1.SubscriptionStatusActive)
-	case "suspended":
-		ctx.KrumkakeMachine.Status.Vultr.SubscriptionStatus = new(infrastructurev1beta1.SubscriptionStatusSuspended)
-	case "closed":
-		ctx.KrumkakeMachine.Status.Vultr.SubscriptionStatus = new(infrastructurev1beta1.SubscriptionStatusClosed)
-	case "pending":
-		ctx.KrumkakeMachine.Status.Vultr.SubscriptionStatus = new(infrastructurev1beta1.SubscriptionStatusPending)
-	}
-
-	switch instance.PowerStatus {
-	case "starting":
-		ctx.KrumkakeMachine.Status.Vultr.PowerStatus = new(infrastructurev1beta1.PowerStatusStarting)
-	case "stopped":
-		ctx.KrumkakeMachine.Status.Vultr.PowerStatus = new(infrastructurev1beta1.PowerStatusStopped)
-	case "running":
-		ctx.KrumkakeMachine.Status.Vultr.PowerStatus = new(infrastructurev1beta1.PowerStatusRunning)
-	}
-
-	switch instance.ServerStatus {
-	case "none":
-		ctx.KrumkakeMachine.Status.Vultr.ServerStatus = new(infrastructurev1beta1.ServerStatusNone)
-	case "locked":
-		ctx.KrumkakeMachine.Status.Vultr.ServerStatus = new(infrastructurev1beta1.ServerStatusLocked)
-	case "installingbooting":
-		ctx.KrumkakeMachine.Status.Vultr.ServerStatus = new(infrastructurev1beta1.ServerStatusInstallingBooting)
-	case "ok":
-		ctx.KrumkakeMachine.Status.Vultr.ServerStatus = new(infrastructurev1beta1.ServerStatusOK)
-		ctx.KrumkakeMachine.Status.Initialization.Provisioned = new(true)
-		if err := r.reconcileLoadBalancer(ctx); err != nil {
-			return ctrl.Result{}, err
-		}
-		return r.reconcileNode(ctx)
-	}
-
-	return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 }
 
 func (r *KrumkakeMachineReconciler) reconcileNode(ctx context.MachineContext) (ctrl.Result, error) {
@@ -356,10 +241,14 @@ func (r *KrumkakeMachineReconciler) reconcileNode(ctx context.MachineContext) (c
 
 	if err := errors.Join(
 		r.reconcileCertificateSigningRequest(ctx),
-		r.reconcileIPPool(ctx),
 		r.reconcileFelixConfiguration(ctx),
 	); err != nil {
 		return ctrl.Result{}, err
+	}
+	if ctx.KrumkakeMachine.Spec.Vultr != nil {
+		if err := r.reconcileIPPool(ctx); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 
 	blockAffinityList, err := ctx.WorkloadClusterClient.ProjectcalicoV3().BlockAffinities().List(ctx, metav1.ListOptions{
@@ -677,28 +566,16 @@ func (r *KrumkakeMachineReconciler) reconcileLoadBalancer(ctx context.MachineCon
 }
 
 func (r *KrumkakeMachineReconciler) reconcileDelete(ctx context.MachineContext) (ctrl.Result, error) {
-	if err := r.reconcileLoadBalancer(ctx); err != nil {
-		return ctrl.Result{}, err
+	switch {
+	case ctx.KrumkakeMachine.Spec.Talos != nil:
+		return r.reconcileDeleteTalos(ctx)
+
+	case ctx.KrumkakeMachine.Spec.Vultr != nil:
+		return r.reconcileDeleteVultr(ctx)
+
+	default:
+		return ctrl.Result{}, nil
 	}
-
-	if instanceID, ok := strings.CutPrefix(ctx.KrumkakeMachine.Spec.ProviderID, "vultr://"); ok {
-		instance, res, err := r.InstanceService.Get(ctx, instanceID)
-		if err != nil {
-			if res != nil && res.StatusCode == http.StatusNotFound {
-				ctx.KrumkakeMachine.Spec.ProviderID = ""
-				ctx.KrumkakeMachine.Status.Vultr = infrastructurev1beta1.KrumkakeMachineVultrStatus{}
-				return ctrl.Result{}, nil
-			}
-			return ctrl.Result{}, err
-		}
-
-		if err := r.InstanceService.Delete(ctx, instance.ID); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-
-	controllerutil.RemoveFinalizer(ctx.KrumkakeMachine, infrastructurev1beta1.MachineFinalizer)
-	return ctrl.Result{}, nil
 }
 
 func (r *KrumkakeMachineReconciler) getKrumkakeImage(ctx context.MachineContext) (*infrastructurev1beta1.KrumkakeImage, error) {
@@ -854,7 +731,7 @@ func (r *KrumkakeMachineReconciler) KrumkakeImageToKrumkakeMachines(ctx context.
 	log := ctrl.LoggerFrom(ctx)
 
 	krumkakeImage := obj.(*infrastructurev1beta1.KrumkakeImage)
-	if ptr.Deref(krumkakeImage.Status.Vultr.SnapshotStatus, infrastructurev1beta1.SnapshotStatusNone) != infrastructurev1beta1.SnapshotStatusComplete {
+	if krumkakeImage.Status.Talos.Name == "" && krumkakeImage.Status.Vultr.GetSnapshotStatus() != infrastructurev1beta1.SnapshotStatusComplete {
 		return nil
 	}
 

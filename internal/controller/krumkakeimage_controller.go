@@ -1,12 +1,13 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 	"slices"
-	"time"
 
 	infrastructurev1beta1 "github.com/chitoku-k/cluster-api-provider-krumkake/api/v1beta1"
 	"github.com/chitoku-k/cluster-api-provider-krumkake/context"
+	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/vultr/govultr/v3"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/cluster-api/util/patch"
@@ -18,9 +19,11 @@ import (
 
 type KrumkakeImageReconciler struct {
 	client.Client
-	Scheme          *runtime.Scheme
-	SnapshotService govultr.SnapshotService
-	HTTPClient      *http.Client
+	Scheme                     *runtime.Scheme
+	TalosContentLibraryID      string
+	TalosContentLibraryService machineapi.ContentLibraryServiceClient
+	VultrSnapshotService       govultr.SnapshotService
+	HTTPClient                 *http.Client
 }
 
 // +kubebuilder:rbac:groups=infrastructure.cluster.x-k8s.io,resources=krumkakeimages,verbs=get;list;watch;create;update;patch;delete
@@ -64,102 +67,64 @@ func (r *KrumkakeImageReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 }
 
 func (r *KrumkakeImageReconciler) reconcileNormal(ctx context.ImageContext) (ctrl.Result, error) {
-	switch ctx.KrumkakeImage.Status.Vultr.GetSnapshotStatus() {
-	case infrastructurev1beta1.SnapshotStatusNone:
-		krumkakeMachineList := &infrastructurev1beta1.KrumkakeMachineList{}
-		if err := r.List(ctx, krumkakeMachineList, client.MatchingFields{"spec.imageName": ctx.KrumkakeImage.Name}); err != nil {
-			return ctrl.Result{}, err
-		}
-
-		found := slices.ContainsFunc(krumkakeMachineList.Items, func(krumkakeMachine infrastructurev1beta1.KrumkakeMachine) bool {
-			return krumkakeMachine.Spec.Vultr.Region != ""
-		})
-		if !found {
-			return ctrl.Result{}, nil
-		}
-
-		url, err := r.resolveImageURL(ctx, ctx.KrumkakeImage.Spec.URL)
-		if err != nil {
-			return ctrl.Result{}, err
-		}
-
-		snapshot, _, err := r.SnapshotService.CreateFromURL(ctx, &govultr.SnapshotURLReq{URL: url, UEFI: new(ctx.KrumkakeImage.Spec.UEFI)})
-		if err != nil {
-			ctx.KrumkakeImage.Status.Vultr.SnapshotStatus = new(infrastructurev1beta1.SnapshotStatusError)
-			return ctrl.Result{}, err
-		}
-		ctx.KrumkakeImage.Status.Vultr.SnapshotID = snapshot.ID
-
-		switch snapshot.Status {
-		case "pending":
-			ctx.KrumkakeImage.Status.Vultr.SnapshotStatus = new(infrastructurev1beta1.SnapshotStatusPending)
-			return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
-
-		default:
-			ctx.Logger.Info("unexpected snapshot status", "id", snapshot.ID, "status", snapshot.Status)
-			ctx.KrumkakeImage.Status.Vultr.SnapshotStatus = new(infrastructurev1beta1.SnapshotStatusError)
-			return ctrl.Result{}, nil
-		}
-
-	case infrastructurev1beta1.SnapshotStatusPending:
-		snapshot, res, err := r.SnapshotService.Get(ctx, ctx.KrumkakeImage.Status.Vultr.GetSnapshotID())
-		if err != nil {
-			if res != nil && res.StatusCode == http.StatusNotFound {
-				ctx.KrumkakeImage.Status.Vultr.SnapshotID = ""
-				ctx.KrumkakeImage.Status.Vultr.SnapshotStatus = new(infrastructurev1beta1.SnapshotStatusError)
-				return ctrl.Result{}, nil
-			}
-			return ctrl.Result{}, err
-		}
-
-		switch snapshot.Status {
-		case "complete":
-			ctx.KrumkakeImage.Status.Vultr.SnapshotStatus = new(infrastructurev1beta1.SnapshotStatusComplete)
-
-		case "pending":
-			return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
-
-		default:
-			ctx.Logger.Info("unexpected snapshot status", "id", snapshot.ID, "status", snapshot.Status)
-			ctx.KrumkakeImage.Status.Vultr.SnapshotStatus = new(infrastructurev1beta1.SnapshotStatusError)
-			return ctrl.Result{}, nil
-		}
+	krumkakeMachineList := &infrastructurev1beta1.KrumkakeMachineList{}
+	if err := r.List(ctx, krumkakeMachineList, client.MatchingFields{"spec.imageName": ctx.KrumkakeImage.Name}); err != nil {
+		return ctrl.Result{}, err
 	}
 
-	return ctrl.Result{}, nil
+	var result ctrl.Result
+	var errs error
+
+	if found := slices.ContainsFunc(krumkakeMachineList.Items, func(krumkakeMachine infrastructurev1beta1.KrumkakeMachine) bool {
+		return krumkakeMachine.Spec.Talos != nil
+	}); found {
+		r, err := r.reconcileNormalTalos(ctx)
+		if err != nil {
+			errs = errors.Join(errs, err)
+		}
+		result = ctrl.Result{RequeueAfter: max(result.RequeueAfter, r.RequeueAfter)}
+	}
+
+	if found := slices.ContainsFunc(krumkakeMachineList.Items, func(krumkakeMachine infrastructurev1beta1.KrumkakeMachine) bool {
+		return krumkakeMachine.Spec.Vultr != nil
+	}); found {
+		r, err := r.reconcileNormalVultr(ctx)
+		if err != nil {
+			errs = errors.Join(errs, err)
+		}
+		result = ctrl.Result{RequeueAfter: max(result.RequeueAfter, r.RequeueAfter)}
+	}
+
+	return result, errs
 }
 
 func (r *KrumkakeImageReconciler) reconcileDelete(ctx context.ImageContext) (ctrl.Result, error) {
-	if snapshotID := ctx.KrumkakeImage.Status.Vultr.GetSnapshotID(); snapshotID != "" {
-		if err := r.SnapshotService.Delete(ctx, snapshotID); err != nil {
-			return ctrl.Result{}, err
+	var result ctrl.Result
+	var errs error
+
+	if library, name, sha256 := ctx.KrumkakeImage.Status.Talos.GetLibraryNameSHA(); library != "" && name != "" && sha256 != "" {
+		r, err := r.reconcileDeleteTalos(ctx, library, name, sha256)
+		if err != nil {
+			errs = errors.Join(errs, err)
 		}
+		result = ctrl.Result{RequeueAfter: max(result.RequeueAfter, r.RequeueAfter)}
+	}
+
+	if snapshotID := ctx.KrumkakeImage.Status.Vultr.GetSnapshotID(); snapshotID != "" {
+		r, err := r.reconcileDeleteVultr(ctx, snapshotID)
+		if err != nil {
+			errs = errors.Join(errs, err)
+		}
+		result = ctrl.Result{RequeueAfter: max(result.RequeueAfter, r.RequeueAfter)}
 	}
 
 	controllerutil.RemoveFinalizer(ctx.KrumkakeImage, infrastructurev1beta1.ImageFinalizer)
-	return ctrl.Result{}, nil
-}
-
-func (r *KrumkakeImageReconciler) resolveImageURL(ctx context.Context, url string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
-	if err != nil {
-		return "", err
-	}
-
-	res, err := r.HTTPClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer func() {
-		_ = res.Body.Close()
-	}()
-
-	return res.Request.URL.String(), nil
+	return result, errs
 }
 
 func (r *KrumkakeImageReconciler) KrumkakeMachineToKrumkakeImages(ctx context.Context, obj client.Object) []ctrl.Request {
 	krumkakeMachine := obj.(*infrastructurev1beta1.KrumkakeMachine)
-	if krumkakeMachine.Spec.ImageName == "" || krumkakeMachine.Spec.Vultr.Region == "" {
+	if krumkakeMachine.Spec.ImageName == "" || krumkakeMachine.Spec.Vultr != nil && krumkakeMachine.Spec.Talos != nil {
 		return nil
 	}
 

@@ -27,6 +27,10 @@ type KrumkakeImageSpec struct {
 
 // KrumkakeImageStatus defines the observed state of KrumkakeImage.
 type KrumkakeImageStatus struct {
+	// Talos represents the Talos content-library image's status.
+	// +optional
+	Talos KrumkakeImageTalosStatus `json:"talos,omitempty,omitzero"`
+
 	// Vultr represents the Vultr snapshot's status.
 	// +optional
 	Vultr KrumkakeImageVultrStatus `json:"vultr,omitempty,omitzero"`
@@ -34,6 +38,33 @@ type KrumkakeImageStatus struct {
 	// Conditions defines current service state of the KrumkakeImage.
 	// +optional
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+}
+
+// KrumkakeImageTalosStatus defines the observed state of KrumkakeImage.
+type KrumkakeImageTalosStatus struct {
+	// Library represents the library of the image.
+	// +optional
+	Library string `json:"library,omitempty"`
+
+	// Name represents the name of the image.
+	// +optional
+	Name string `json:"name,omitempty"`
+
+	// SHA256 represents the SHA-256 of the image.
+	// +optional
+	SHA256 string `json:"sha256,omitempty"`
+
+	// ImageStatus represents the status of the image.
+	// +optional
+	ImageStatus *ImageStatus `json:"imageStatus,omitempty"`
+}
+
+func (k *KrumkakeImageTalosStatus) GetLibraryNameSHA() (string, string, string) {
+	return k.Library, k.Name, k.SHA256
+}
+
+func (k *KrumkakeImageTalosStatus) GetImageStatus() ImageStatus {
+	return ptr.Deref(k.ImageStatus, ImageStatusNone)
 }
 
 // KrumkakeImageVultrStatus defines the observed state of KrumkakeImage.
