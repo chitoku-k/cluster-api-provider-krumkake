@@ -114,9 +114,9 @@ func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineCont
 		ipAddr := prefix.Addr()
 		switch {
 		case ipAddr.Is4() && ipAddr.IsPrivate():
-			internalIP = addr
+			internalIP = ipAddr.String()
 		case ipAddr.Is4() && !ipAddr.IsPrivate() || ipAddr.Is6() && ipAddr.IsGlobalUnicast():
-			externalIPs = append(externalIPs, addr)
+			externalIPs = append(externalIPs, ipAddr.String())
 		}
 	}
 
