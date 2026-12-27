@@ -25,9 +25,54 @@ type KrumkakeMachineSpec struct {
 	// +optional
 	ImageName string `json:"imageName,omitempty"`
 
+	// Talos is the spec of the Talos VM.
+	// +optional
+	Talos *KrumkakeMachineTalosSpec `json:"talos,omitempty,omitzero"`
+
 	// Vultr is the spec of the Vultr machine.
 	// +optional
-	Vultr KrumkakeMachineVultrSpec `json:"vultr,omitempty,omitzero"`
+	Vultr *KrumkakeMachineVultrSpec `json:"vultr,omitempty,omitzero"`
+}
+
+// KrumkakeMachineTalosSpec defines the desired Talos VM's state of KrumkakeMachineTalosSpec.
+type KrumkakeMachineTalosSpec struct {
+	// CPU is the number of virtual CPUs of the machine.
+	// +required
+	CPU int `json:"cpu"`
+
+	// RAM is the amount of memory in MB of the machine.
+	// +required
+	RAM int `json:"ram"`
+
+	// Storage is the disk size in GB of the machine.
+	// +required
+	Storage int `json:"storage"`
+
+	// StoragePool is the name of the storage pool.
+	// +required
+	StoragePool string `json:"storagePool"`
+
+	// Networking is the networking of the machine.
+	// +required
+	Networking KrumkakeMachineTalosNetworking `json:"networking"`
+}
+
+// KrumkakeMachineTalosNetworking defines the networking of a Talos machine.
+type KrumkakeMachineTalosNetworking struct {
+	// Interfaces are the network interfaces of a machine.
+	// +required
+	Interfaces []KrumkakeMachineTalosInterface `json:"interfaces"`
+}
+
+// KrumkakeMachineTalosInterface defines the network interface of a Talos machine.
+type KrumkakeMachineTalosInterface struct {
+	// Name is the name of the interface.
+	// +required
+	Name string `json:"name"`
+
+	// Link is the kernel name of the host link the interface is attached to.
+	// +required
+	Link string `json:"link"`
 }
 
 // KrumkakeMachineVultrSpec defines the desired Vultr's state of KrumkakeMachineVultrSpec.
@@ -77,6 +122,10 @@ type KrumkakeMachineStatus struct {
 	// +optional
 	Storage int `json:"storage,omitempty"`
 
+	// Talos represents the Talos machine's status.
+	// +optional
+	Talos KrumkakeMachineTalosStatus `json:"talos,omitempty,omitzero"`
+
 	// Vultr represents the Vultr machine's status.
 	// +optional
 	Vultr KrumkakeMachineVultrStatus `json:"vultr,omitempty,omitzero"`
@@ -91,6 +140,17 @@ type KrumkakeMachineInitializationStatus struct {
 	// Provisioned represents whether the infrastructure is fully provisioned.
 	// +optional
 	Provisioned *bool `json:"provisioned,omitempty"`
+}
+
+// KrumkakeMachineTalosStatus defines the observed Talos VM's state of KrumkakeMachine.
+type KrumkakeMachineTalosStatus struct {
+	// PowerStatus represents the power status of server.
+	// +optional
+	PowerStatus *PowerStatus `json:"powerStatus,omitempty"`
+
+	// ServerStatus represents the state of server.
+	// +optional
+	ServerStatus *ServerStatus `json:"serverStatus,omitempty"`
 }
 
 // KrumkakeMachineVultrStatus defines the observed Vultr's state of KrumkakeMachine.

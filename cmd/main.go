@@ -13,6 +13,7 @@ import (
 	"github.com/chitoku-k/cluster-api-provider-krumkake/internal/controller"
 	"github.com/cloudflare/cloudflare-go/v7"
 	cloudflareoption "github.com/cloudflare/cloudflare-go/v7/option"
+	talosclient "github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/vultr/govultr/v3"
 	"golang.org/x/oauth2"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -118,6 +119,13 @@ func main() {
 
 	ctx := ctrl.SetupSignalHandler()
 
+	talosContentLibraryID := os.Getenv("TALOS_CONTENT_LIBRARY_ID")
+	talosClient, err := talosclient.New(ctx, talosclient.WithDefaultConfig())
+	if err != nil {
+		setupLog.Error(err, "Failed to initialize Talos client")
+		os.Exit(1)
+	}
+
 	vultrAccessToken := os.Getenv("VULTR_API_KEY")
 	vultrTokenSource := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: vultrAccessToken})
 	vultrClient := govultr.NewClient(oauth2.NewClient(ctx, vultrTokenSource))
@@ -192,10 +200,12 @@ func main() {
 		os.Exit(1)
 	}
 	if err := (&controller.KrumkakeImageReconciler{
-		Client:          mgr.GetClient(),
-		Scheme:          mgr.GetScheme(),
-		SnapshotService: vultrClient.Snapshot,
-		HTTPClient:      http.DefaultClient,
+		Client:                     mgr.GetClient(),
+		Scheme:                     mgr.GetScheme(),
+		TalosContentLibraryID:      talosContentLibraryID,
+		TalosContentLibraryService: talosClient.ContentLibraryService(),
+		VultrSnapshotService:       vultrClient.Snapshot,
+		HTTPClient:                 http.DefaultClient,
 	}).SetupWithManager(ctx, mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "KrumkakeImage")
 		os.Exit(1)
@@ -203,7 +213,9 @@ func main() {
 	if err := (&controller.KrumkakeMachineReconciler{
 		Client:                        mgr.GetClient(),
 		Scheme:                        mgr.GetScheme(),
-		InstanceService:               vultrClient.Instance,
+		TalosState:                    talosClient.State(),
+		TalosMachineService:           talosClient.MachineService(),
+		VultrInstanceService:          vultrClient.Instance,
 		FQDNTemplate:                  fqdnTemplate,
 		CloudflareAccountID:           cloudflareAccountID,
 		CloudflarePoolID:              cloudflarePoolID,

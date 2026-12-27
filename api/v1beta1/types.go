@@ -30,6 +30,16 @@ const (
 	ServerStatusError             = ServerStatus("Error")
 )
 
+// ImageStatus represents the status of image.
+type ImageStatus string
+
+const (
+	ImageStatusNone     = ImageStatus("None")
+	ImageStatusPending  = ImageStatus("Pending")
+	ImageStatusComplete = ImageStatus("Complete")
+	ImageStatusError    = ImageStatus("Error")
+)
+
 // SnapshotStatus represents the status of snapshot.
 type SnapshotStatus string
 
