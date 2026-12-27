@@ -53,7 +53,7 @@ func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineCont
 		}
 
 		vm := hypervisorcfg.NewVirtualMachineConfigV1Alpha1()
-		vm.MetaName = ctx.KrumkakeMachine.Name
+		vm.MetaName = strings.ReplaceAll(ctx.KrumkakeMachine.Name, ".", "-")
 		vm.PowerStateConfig = hypervisorhelpers.PowerStateRunning
 		vm.CPUConfig.CPUCount = uint32(ctx.KrumkakeMachine.Spec.Talos.CPU)
 		vm.MemoryConfig.MemorySize = meta.MustByteSize(strconv.Itoa(ctx.KrumkakeMachine.Spec.Talos.RAM) + "MiB")
