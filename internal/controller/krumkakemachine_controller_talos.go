@@ -153,13 +153,16 @@ func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineCont
 		ctx.KrumkakeMachine.Status.Talos.ServerStatus = new(infrastructurev1beta1.ServerStatusInstallingBooting)
 	case hypervisorhelpers.VirtualMachineStageReady:
 		ctx.KrumkakeMachine.Status.Talos.ServerStatus = new(infrastructurev1beta1.ServerStatusOK)
-		ctx.KrumkakeMachine.Status.Initialization.Provisioned = new(true)
-		return r.reconcileNode(ctx)
 	default:
 		ctx.KrumkakeMachine.Status.Talos.ServerStatus = nil
 	}
 
-	return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+	if len(virtualMachineStatus.TypedSpec().Addresses) > 0 {
+		ctx.KrumkakeMachine.Status.Initialization.Provisioned = new(true)
+		return r.reconcileNode(ctx)
+	} else {
+		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
+	}
 }
 
 func (r *KrumkakeMachineReconciler) createTalosVirtualMachine(ctx context.MachineContext, vm *hypervisorcfg.VirtualMachineConfigV1Alpha1) error {
