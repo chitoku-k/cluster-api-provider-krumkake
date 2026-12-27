@@ -107,10 +107,11 @@ func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineCont
 	var internalIP string
 	var externalIPs []string
 	for _, addr := range virtualMachineStatus.TypedSpec().Addresses {
-		ipAddr, err := netip.ParseAddr(addr)
+		prefix, err := netip.ParsePrefix(addr)
 		if err != nil {
 			continue
 		}
+		ipAddr := prefix.Addr()
 		switch {
 		case ipAddr.Is4() && ipAddr.IsPrivate():
 			internalIP = addr
