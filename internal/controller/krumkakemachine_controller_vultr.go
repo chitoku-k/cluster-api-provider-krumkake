@@ -11,7 +11,6 @@ import (
 	infrastructurev1beta1 "github.com/chitoku-k/cluster-api-provider-krumkake/api/v1beta1"
 	"github.com/chitoku-k/cluster-api-provider-krumkake/context"
 	"github.com/vultr/govultr/v3"
-	"k8s.io/utils/ptr"
 	clusterv1beta2 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -26,7 +25,7 @@ func (r *KrumkakeMachineReconciler) reconcileNormalVultr(ctx context.MachineCont
 	var res *http.Response
 	var err error
 	if ctx.KrumkakeMachine.Spec.ProviderID == "" {
-		if ptr.Deref(krumkakeImage.Status.Vultr.SnapshotStatus, infrastructurev1beta1.SnapshotStatusNone) != infrastructurev1beta1.SnapshotStatusComplete {
+		if krumkakeImage.Status.Vultr.GetSnapshotStatus() != infrastructurev1beta1.SnapshotStatusComplete {
 			return ctrl.Result{}, nil
 		}
 

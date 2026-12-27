@@ -33,7 +33,7 @@ const (
 func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineContext, dataSecretValue []byte, krumkakeImage *infrastructurev1beta1.KrumkakeImage) (ctrl.Result, error) {
 	var virtualMachineName string
 	if ctx.KrumkakeMachine.Spec.ProviderID == "" {
-		if krumkakeImage.Status.Talos.Name == "" {
+		if krumkakeImage.Status.Talos.GetImageStatus() != infrastructurev1beta1.ImageStatusComplete {
 			return ctrl.Result{}, nil
 		}
 
