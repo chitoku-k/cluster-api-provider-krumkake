@@ -70,7 +70,7 @@ func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineCont
 			{
 				DiskName: "rootfs",
 				DiskPool: ctx.KrumkakeMachine.Spec.Talos.StoragePool,
-				DiskSize: meta.MustByteSize(strconv.Itoa(ctx.KrumkakeMachine.Spec.Talos.Storage) + "MiB"),
+				DiskSize: meta.MustByteSize(strconv.Itoa(ctx.KrumkakeMachine.Spec.Talos.Storage) + "GiB"),
 				ProvisionConfig: hypervisorcfg.VirtualMachineDiskProvision{
 					FromImageConfig: &hypervisorcfg.VirtualMachineDiskFromImage{
 						ImageLibrary: krumkakeImage.Status.Talos.Library,
