@@ -45,9 +45,18 @@ func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineCont
 
 		interfacesConfig := make([]hypervisorcfg.VirtualMachineInterface, 0, len(ctx.KrumkakeMachine.Spec.Talos.Networking.Interfaces))
 		for _, iface := range ctx.KrumkakeMachine.Spec.Talos.Networking.Interfaces {
+			var attachment hypervisorhelpers.VirtualMachineInterfaceAttachment
+			switch iface.Attachment {
+			case infrastructurev1beta1.KrumkakeMachineTalosInterfaceAttachmentMacvtap:
+				attachment = hypervisorhelpers.VirtualMachineInterfaceAttachmentMacvtap
+			case infrastructurev1beta1.KrumkakeMachineTalosInterfaceAttachmentBridge:
+				attachment = hypervisorhelpers.VirtualMachineInterfaceAttachmentBridge
+			}
+
 			interfacesConfig = append(interfacesConfig, hypervisorcfg.VirtualMachineInterface{
-				InterfaceName: iface.Name,
-				InterfaceLink: iface.Link,
+				InterfaceName:    iface.Name,
+				InterfaceLink:    iface.Link,
+				AttachmentConfig: attachment,
 			})
 		}
 

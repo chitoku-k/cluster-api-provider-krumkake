@@ -73,7 +73,19 @@ type KrumkakeMachineTalosInterface struct {
 	// Link is the kernel name of the host link the interface is attached to.
 	// +required
 	Link string `json:"link"`
+
+	// Attachment defines how the interface is attached to the host link.
+	// +optional
+	Attachment KrumkakeMachineTalosInterfaceAttachment `json:"attachment,omitempty"`
 }
+
+// KrumkakeMachineTalosInterfaceAttachment represents how the interface is attached to the host link.
+type KrumkakeMachineTalosInterfaceAttachment string
+
+const (
+	KrumkakeMachineTalosInterfaceAttachmentMacvtap = KrumkakeMachineTalosInterfaceAttachment("macvtap")
+	KrumkakeMachineTalosInterfaceAttachmentBridge  = KrumkakeMachineTalosInterfaceAttachment("bridge")
+)
 
 // KrumkakeMachineVultrSpec defines the desired Vultr's state of KrumkakeMachineVultrSpec.
 type KrumkakeMachineVultrSpec struct {
