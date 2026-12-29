@@ -16,12 +16,14 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/container"
 	hypervisorcfg "github.com/siderolabs/talos/pkg/machinery/config/types/hypervisor"
 	"github.com/siderolabs/talos/pkg/machinery/config/types/meta"
+	networkcfg "github.com/siderolabs/talos/pkg/machinery/config/types/network"
 	"github.com/siderolabs/talos/pkg/machinery/hypervisorhelpers"
 	configres "github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hypervisor"
 	"go.yaml.in/yaml/v4"
 	clusterv1beta2 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
@@ -173,6 +175,79 @@ func (r *KrumkakeMachineReconciler) reconcileNormalTalos(ctx context.MachineCont
 	} else {
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
+}
+
+func (r *KrumkakeMachineReconciler) reconcileTalosBGPInstanceConfig(ctx context.MachineContext) error {
+	if ctx.KrumkakeCluster.Spec.Talos.BGP.Name == "" {
+		return nil
+	}
+
+	machineConfig, err := safe.StateGetByID[*configres.MachineConfig](ctx, r.TalosState, configres.ActiveID)
+	if err != nil {
+		return err
+	}
+
+	machineLabels := map[string]string{clusterv1beta2.ClusterNameLabel: ctx.Cluster.Name}
+	machineList := &clusterv1beta2.MachineList{}
+	if err := r.List(ctx, machineList, client.InNamespace(ctx.Cluster.Namespace), client.MatchingLabels(machineLabels)); err != nil {
+		return err
+	}
+
+	bgpNeighborConfigs := make([]networkcfg.BGPNeighborConfig, 0, len(machineList.Items)*2)
+	for _, machine := range machineList.Items {
+		if !strings.HasPrefix(machine.Spec.ProviderID, providerIDPrefixTalos) {
+			continue
+		}
+
+		var ipv4, ipv6 bool
+		for _, addr := range machine.Status.Addresses {
+			if addr.Type != clusterv1beta2.MachineExternalIP && addr.Type != clusterv1beta2.MachineInternalIP {
+				continue
+			}
+			ipAddr, err := netip.ParseAddr(addr.Address)
+			if err != nil {
+				continue
+			}
+			if ipAddr.Is4() && ipv4 || ipAddr.Is6() && ipv6 {
+				continue
+			}
+
+			ipv4, ipv6 = ipv4 || ipAddr.Is4(), ipv6 || ipAddr.Is6()
+			bgpNeighborConfigs = append(bgpNeighborConfigs, networkcfg.BGPNeighborConfig{
+				NeighborAddressConfig: meta.Addr{Addr: ipAddr},
+				NeighborPeerASN:       ctx.KrumkakeCluster.Spec.Talos.BGP.NeighborPeerASN,
+				NeighborEBGPMultiHop:  ctx.KrumkakeCluster.Spec.Talos.BGP.NeighborEBGPMultiHop,
+			})
+		}
+	}
+
+	allDocs := machineConfig.Provider().Documents()
+	docs := make([]configconfig.Document, 0, len(allDocs)-1)
+	for _, doc := range allDocs {
+		if bgpInstanceConfig, ok := doc.(*networkcfg.BGPInstanceConfigV1Alpha1); ok && bgpInstanceConfig.MetaName == ctx.KrumkakeCluster.Spec.Talos.BGP.Name {
+			bgpInstanceConfig.BGPNeighborConfigs = bgpNeighborConfigs
+		}
+		docs = append(docs, doc)
+	}
+
+	cfg, err := container.New(docs...)
+	if err != nil {
+		return err
+	}
+
+	bytes, err := cfg.Bytes()
+	if err != nil {
+		return err
+	}
+
+	if _, err := r.TalosMachineService.ApplyConfiguration(ctx, &machineapi.ApplyConfigurationRequest{
+		Data: bytes,
+		Mode: machineapi.ApplyConfigurationRequest_AUTO,
+	}); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (r *KrumkakeMachineReconciler) createTalosVirtualMachine(ctx context.MachineContext, vm *hypervisorcfg.VirtualMachineConfigV1Alpha1) error {

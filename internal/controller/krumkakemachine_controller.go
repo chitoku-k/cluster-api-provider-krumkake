@@ -245,6 +245,11 @@ func (r *KrumkakeMachineReconciler) reconcileNode(ctx context.MachineContext) (c
 	); err != nil {
 		return ctrl.Result{}, err
 	}
+	if ctx.KrumkakeMachine.Spec.Talos != nil {
+		if err := r.reconcileTalosBGPInstanceConfig(ctx); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	if ctx.KrumkakeMachine.Spec.Vultr != nil {
 		if err := r.reconcileIPPool(ctx); err != nil {
 			return ctrl.Result{}, err
