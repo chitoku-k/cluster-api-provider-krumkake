@@ -15,6 +15,29 @@ type KrumkakeClusterSpec struct {
 	// ControlPlaneEndpoint represents the endpoint used to communicate with the control plane.
 	// +optional
 	ControlPlaneEndpoint clusterv1beta2.APIEndpoint `json:"controlPlaneEndpoint,omitempty,omitzero"`
+
+	// Talos is the spec of Talos.
+	// +optional
+	Talos KrumkakeClusterTalosSpec `json:"talos,omitempty,omitzero"`
+}
+
+// KrumkakeClusterTalosSpec defines the desired configuration of KrumkakeCluster for Talos.
+type KrumkakeClusterTalosSpec struct {
+	// BGP is the spec of Talos BGP.
+	// +optional
+	BGP KrumkakeClusterTalosBGPSpec `json:"bgp,omitempty,omitzero"`
+}
+
+// KrumkakeClusterTalosBGPSpec defines the desired Talos' BGP configuration of KrumkakeCluster.
+type KrumkakeClusterTalosBGPSpec struct {
+	// Name is the spec of Talos' BGPInstanceConfig.
+	Name string `json:"name"`
+
+	// NeighborPeerASN defines the expected peer ASN of neighbors.
+	NeighborPeerASN uint32 `json:"neighborPeerASN"`
+
+	// NeighborEBGPMultiHop defines the eBGP multihop of neighbors.
+	NeighborEBGPMultiHop uint32 `json:"neighborEBGPMultiHop,omitempty"`
 }
 
 // KrumkakeClusterStatus defines the observed state of KrumkakeCluster.
